@@ -52,11 +52,9 @@ CodeCoverage/
 test_results/
 
 # Project-specific
-FHIR_DATA/
-LaTeX_source/
+FHIR_DATA/LaTeX_source/
 poster_latex-source/
 figures/
-test_data/
 
 # NUnit
 *.VisualState.xml
