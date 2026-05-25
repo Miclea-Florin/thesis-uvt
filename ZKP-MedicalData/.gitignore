@@ -52,7 +52,7 @@ CodeCoverage/
 test_results/
 
 # Project-specific
-FHIR_DATA/LaTeX_source/
+LaTeX_source/
 poster_latex-source/
 figures/
 
