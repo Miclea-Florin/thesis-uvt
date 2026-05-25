@@ -1,0 +1,16 @@
+{
+  "name": "groth16-service",
+  "version": "1.0.0",
+  "description": "Node.js snarkjs service for Groth16 zero-knowledge proofs",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "setup": "powershell -ExecutionPolicy Bypass -File setup.ps1",
+    "dev": "node --watch server.js"
+  },
+  "dependencies": {
+    "circomlib": "^2.0.5",
+    "express": "^4.21.0",
+    "snarkjs": "^0.7.5"
+  }
+}
