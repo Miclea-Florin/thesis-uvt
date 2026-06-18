@@ -26,7 +26,7 @@ public class ProverService
         return (new Commitment(C), r);
     }
 
-    public ZkpProof GenerateRangeProof(int value, BigInteger r, int bits = 8, int baseB = DefaultBase)
+    public ZkpProof GenerateRangeProof(int value, BigInteger r, int bits = 8, int baseB = DefaultBase, byte[]? context = null)
     {
         if (bits <= 0)
             throw new ArgumentOutOfRangeException(nameof(bits), "bits must be positive.");
@@ -64,14 +64,14 @@ public class ProverService
             digitCs[i] = ECAlgorithms.SumOfTwoMultiplies(ZkpSetup.G, dVal, ZkpSetup.H, digitRs[i]);
             sumR = sumR.Add(digitRs[i].Multiply(baseBig.Pow(i))).Mod(n);
 
-            digitProofs[i] = GenerateOrProof(digitValues[i], digitRs[i], digitCs[i], baseB);
+            digitProofs[i] = GenerateOrProof(digitValues[i], digitRs[i], digitCs[i], baseB, context);
         }
 
-        return FinaliseRangeProof(value, r, baseB, logB, digitRs, digitCs, digitProofs, sumR, baseBig, n);
+        return FinaliseRangeProof(value, r, baseB, logB, digitRs, digitCs, digitProofs, sumR, baseBig, n, context);
     }
 
     public ZkpProof GenerateRangeProofParallel(
-        int value, BigInteger r, int bits = 8, int baseB = DefaultBase, int maxDegreeOfParallelism = -1)
+        int value, BigInteger r, int bits = 8, int baseB = DefaultBase, int maxDegreeOfParallelism = -1, byte[]? context = null)
     {
         if (bits <= 0)
             throw new ArgumentOutOfRangeException(nameof(bits), "bits must be positive.");
@@ -130,7 +130,7 @@ public class ProverService
 
             digitProofs[i] = GenerateOrProofPreRandomised(
                 digitValues[i], digitRs[i], digitCs[i], baseB,
-                orUs[i], orCSim[i], orZSim[i]);
+                orUs[i], orCSim[i], orZSim[i], context);
         });
 
         var n = ZkpSetup.CurveParams.N;
@@ -139,13 +139,13 @@ public class ProverService
         for (int i = 0; i < digits; i++)
             sumR = sumR.Add(digitRs[i].Multiply(baseBig.Pow(i))).Mod(n);
 
-        return FinaliseRangeProof(value, r, baseB, logB, digitRs, digitCs, digitProofs, sumR, baseBig, n);
+        return FinaliseRangeProof(value, r, baseB, logB, digitRs, digitCs, digitProofs, sumR, baseBig, n, context);
     }
 
     private static ZkpProof FinaliseRangeProof(
         int value, BigInteger r, int baseB, int logB,
         BigInteger[] digitRs, ECPoint[] digitCs, SigmaOrProof[] digitProofs,
-        BigInteger sumR, BigInteger baseBig, BigInteger n)
+        BigInteger sumR, BigInteger baseBig, BigInteger n, byte[]? context)
     {
         int digits = digitCs.Length;
 
@@ -166,7 +166,7 @@ public class ProverService
 
         var kNonce = ZkpSetup.GetRandomScalar();
         var R = ZkpSetup.H.Multiply(kNonce).Normalize();
-        var e = HashPointsWithDst(DstSumCheck, delta, R, ZkpSetup.H);
+        var e = HashPointsWithDst(DstSumCheck, context, delta, R, ZkpSetup.H);
         var s = kNonce.Add(e.Multiply(deltaR)).Mod(n);
         var equalityProof = new SchnorrProof { R = R, S = s };
 
@@ -178,7 +178,7 @@ public class ProverService
         };
     }
 
-    private SigmaOrProof GenerateOrProof(int realIndex, BigInteger r, ECPoint C, int baseB)
+    private SigmaOrProof GenerateOrProof(int realIndex, BigInteger r, ECPoint C, int baseB, byte[]? context)
     {
 
         var u = ZkpSetup.GetRandomScalar();
@@ -190,12 +190,12 @@ public class ProverService
             cSim[j] = ZkpSetup.GetRandomScalar();
             zSim[j] = ZkpSetup.GetRandomScalar();
         }
-        return GenerateOrProofPreRandomised(realIndex, r, C, baseB, u, cSim, zSim);
+        return GenerateOrProofPreRandomised(realIndex, r, C, baseB, u, cSim, zSim, context);
     }
 
     internal static SigmaOrProof GenerateOrProofPreRandomised(
         int realIndex, BigInteger r, ECPoint C, int baseB,
-        BigInteger u, BigInteger[] cSim, BigInteger[] zSim)
+        BigInteger u, BigInteger[] cSim, BigInteger[] zSim, byte[]? context)
     {
         var q = ZkpSetup.CurveParams.N;
 
@@ -225,7 +225,7 @@ public class ProverService
         var hashInput = new ECPoint[baseB + 1];
         Array.Copy(A, hashInput, baseB);
         hashInput[baseB] = C;
-        var cTotal = HashPointsWithDst(DstForOrBase(baseB), hashInput);
+        var cTotal = HashPointsWithDst(DstForOrBase(baseB), context, hashInput);
 
         var cSum = BigInteger.Zero;
         for (int j = 0; j < baseB; j++)
@@ -239,31 +239,37 @@ public class ProverService
         return new SigmaOrProof { c = c, z = z };
     }
 
-    private SchnorrProof GenerateSchnorrProof(ECPoint P, ECPoint Generator, BigInteger scalar, byte[] dst)
+    private SchnorrProof GenerateSchnorrProof(ECPoint P, ECPoint Generator, BigInteger scalar, byte[] dst, byte[]? context)
     {
         var k = ZkpSetup.GetRandomScalar();
         var R = Generator.Multiply(k).Normalize();
 
-        var e = HashPointsWithDst(dst, P, R, Generator);
+        var e = HashPointsWithDst(dst, context, P, R, Generator);
         var s = k.Add(e.Multiply(scalar)).Mod(ZkpSetup.CurveParams.N);
 
         return new SchnorrProof { R = R, S = s };
     }
 
-    public SchnorrProof GenerateEqualityProof(ECPoint C, ECPoint TargetValue, BigInteger r)
+    public SchnorrProof GenerateEqualityProof(ECPoint C, ECPoint TargetValue, BigInteger r, byte[]? context = null)
     {
         var delta = C.Subtract(TargetValue).Normalize();
-        return GenerateSchnorrProof(delta, ZkpSetup.H, r, DstEquality);
+        return GenerateSchnorrProof(delta, ZkpSetup.H, r, DstEquality, context);
     }
 
     internal static byte[] DstForOrBase(int baseB) =>
         System.Text.Encoding.UTF8.GetBytes($"Medical-ZKP/Optimised/v4/OR/B={baseB}");
 
-    private static BigInteger HashPointsWithDst(byte[] dst, params ECPoint[] points)
+    private static BigInteger HashPointsWithDst(byte[] dst, byte[]? context, params ECPoint[] points)
     {
         var ms = new MemoryStream();
         ms.WriteByte((byte)dst.Length);
         ms.Write(dst, 0, dst.Length);
+
+        if (context is { Length: > 0 })
+        {
+            ms.WriteByte((byte)context.Length);
+            ms.Write(context, 0, context.Length);
+        }
         foreach (var p in points)
         {
             var encoded = p.GetEncoded(true);

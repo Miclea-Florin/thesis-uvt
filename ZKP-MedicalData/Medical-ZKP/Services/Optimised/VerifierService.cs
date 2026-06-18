@@ -15,7 +15,7 @@ public class VerifierService
 
     private readonly SecureRandom _random = new SecureRandom();
 
-    public bool VerifyRangeProof(Commitment commitment, ZkpProof proof)
+    public bool VerifyRangeProof(Commitment commitment, ZkpProof proof, byte[]? context = null)
     {
         try
         {
@@ -44,7 +44,7 @@ public class VerifierService
                     return false;
                 }
 
-                if (!VerifyOrProof(Ci, orProof, baseB))
+                if (!VerifyOrProof(Ci, orProof, baseB, context))
                 {
                     Console.WriteLine($"OR proof {i} failed.");
                     return false;
@@ -60,7 +60,7 @@ public class VerifierService
             }
 
             var delta = commitment.Point.Subtract(sumC).Normalize();
-            return VerifySchnorr(DstSumCheck, delta, proof.SumCheckProof);
+            return VerifySchnorr(DstSumCheck, delta, proof.SumCheckProof, context);
         }
         catch (Exception ex)
         {
@@ -69,7 +69,7 @@ public class VerifierService
         }
     }
 
-    private bool VerifyOrProof(ECPoint C, SigmaOrProof proof, int baseB)
+    private bool VerifyOrProof(ECPoint C, SigmaOrProof proof, int baseB, byte[]? context)
     {
 
         var q = ZkpSetup.CurveParams.N;
@@ -91,7 +91,7 @@ public class VerifierService
         var hashInput = new ECPoint[baseB + 1];
         Array.Copy(A, hashInput, baseB);
         hashInput[baseB] = C;
-        var cExpected = HashPointsWithDst(dst, hashInput);
+        var cExpected = HashPointsWithDst(dst, context, hashInput);
 
         BigInteger cSum = BigInteger.Zero;
         for (int j = 0; j < baseB; j++)
@@ -100,16 +100,16 @@ public class VerifierService
         return cSum.Equals(cExpected);
     }
 
-    public bool VerifyEqualityProof(ECPoint C, ECPoint TargetValue, SchnorrProof proof)
+    public bool VerifyEqualityProof(ECPoint C, ECPoint TargetValue, SchnorrProof proof, byte[]? context = null)
     {
         var delta = C.Subtract(TargetValue).Normalize();
-        return VerifySchnorr(DstEquality, delta, proof);
+        return VerifySchnorr(DstEquality, delta, proof, context);
     }
 
-    private bool VerifySchnorr(byte[] dst, ECPoint P, SchnorrProof proof)
+    private bool VerifySchnorr(byte[] dst, ECPoint P, SchnorrProof proof, byte[]? context)
     {
         var q = ZkpSetup.CurveParams.N;
-        var e = HashPointsWithDst(dst, P, proof.R, ZkpSetup.H);
+        var e = HashPointsWithDst(dst, context, P, proof.R, ZkpSetup.H);
         var negE = q.Subtract(e);
 
         var R_reconstructed = ECAlgorithms.SumOfTwoMultiplies(
@@ -152,7 +152,7 @@ public class VerifierService
 
             for (int i = 0; i < digits; i++)
             {
-                if (!VerifyOrProof(proof.BitCommitments[i].Point, proof.BitProofs[i], baseB))
+                if (!VerifyOrProof(proof.BitCommitments[i].Point, proof.BitProofs[i], baseB, null))
                     return false;
             }
 
@@ -167,14 +167,14 @@ public class VerifierService
             var delta_s = item.CommitVPrime.Point.Subtract(sumC).Normalize();
             sumCheckDeltas[idx] = delta_s;
             sumCheckEs[idx] = HashPointsWithDst(
-                DstSumCheck, delta_s, proof.SumCheckProof.R, ZkpSetup.H);
+                DstSumCheck, null, delta_s, proof.SumCheckProof.R, ZkpSetup.H);
 
             var targetValue = ZkpSetup.G.Multiply(BigInteger.ValueOf(item.Threshold - 1));
             var sumCommitment = item.CommitV.Point.Add(item.CommitVPrime.Point).Normalize();
             var delta_e = sumCommitment.Subtract(targetValue).Normalize();
             equalityDeltas[idx] = delta_e;
             equalityEs[idx] = HashPointsWithDst(
-                DstEquality, delta_e, item.EqualityProof.R, ZkpSetup.H);
+                DstEquality, null, delta_e, item.EqualityProof.R, ZkpSetup.H);
         }
 
         var pointCount = 1 + 4 * items.Count;
@@ -227,11 +227,17 @@ public class VerifierService
         }
     }
 
-    private static BigInteger HashPointsWithDst(byte[] dst, params ECPoint[] points)
+    private static BigInteger HashPointsWithDst(byte[] dst, byte[]? context, params ECPoint[] points)
     {
         var ms = new MemoryStream();
         ms.WriteByte((byte)dst.Length);
         ms.Write(dst, 0, dst.Length);
+
+        if (context is { Length: > 0 })
+        {
+            ms.WriteByte((byte)context.Length);
+            ms.Write(context, 0, context.Length);
+        }
         foreach (var p in points)
         {
             var encoded = p.GetEncoded(true);
@@ -281,7 +287,7 @@ public class VerifierService
             Parallel.For(0, digits, options, (i, state) =>
             {
                 if (state.ShouldExitCurrentIteration) return;
-                if (!VerifyOrProof(proof.BitCommitments[i].Point, proof.BitProofs[i], baseB))
+                if (!VerifyOrProof(proof.BitCommitments[i].Point, proof.BitProofs[i], baseB, null))
                 {
 
                     System.Threading.Volatile.Write(ref allOk, false);
@@ -299,7 +305,7 @@ public class VerifierService
             }
 
             var delta = commitment.Point.Subtract(sumC).Normalize();
-            return VerifySchnorr(DstSumCheck, delta, proof.SumCheckProof);
+            return VerifySchnorr(DstSumCheck, delta, proof.SumCheckProof, null);
         }
         catch (Exception ex)
         {
@@ -353,7 +359,7 @@ public class VerifierService
 
             for (int i = 0; i < digits; i++)
             {
-                if (!VerifyOrProof(proof.BitCommitments[i].Point, proof.BitProofs[i], baseB))
+                if (!VerifyOrProof(proof.BitCommitments[i].Point, proof.BitProofs[i], baseB, null))
                 {
                     System.Threading.Volatile.Write(ref allOk, false);
                     state.Stop();
@@ -372,14 +378,14 @@ public class VerifierService
             var delta_s = item.CommitVPrime.Point.Subtract(sumC).Normalize();
             sumCheckDeltas[idx] = delta_s;
             sumCheckEs[idx] = HashPointsWithDst(
-                DstSumCheck, delta_s, proof.SumCheckProof.R, ZkpSetup.H);
+                DstSumCheck, null, delta_s, proof.SumCheckProof.R, ZkpSetup.H);
 
             var targetValue = ZkpSetup.G.Multiply(BigInteger.ValueOf(item.Threshold - 1));
             var sumCommitment = item.CommitV.Point.Add(item.CommitVPrime.Point).Normalize();
             var delta_e = sumCommitment.Subtract(targetValue).Normalize();
             equalityDeltas[idx] = delta_e;
             equalityEs[idx] = HashPointsWithDst(
-                DstEquality, delta_e, item.EqualityProof.R, ZkpSetup.H);
+                DstEquality, null, delta_e, item.EqualityProof.R, ZkpSetup.H);
         });
 
         if (!allOk) return false;

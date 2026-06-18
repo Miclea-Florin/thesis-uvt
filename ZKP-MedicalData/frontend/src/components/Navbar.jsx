@@ -16,6 +16,9 @@ const Navbar = ({ theme, toggleTheme, protocol, setProtocol }) => {
                     <li className={`nav-item ${location.pathname === '/verify' ? 'active' : ''}`}>
                         <Link to="/verify" className="nav-link">Verify</Link>
                     </li>
+                    <li className={`nav-item ${location.pathname === '/signed' ? 'active' : ''}`}>
+                        <Link to="/signed" className="nav-link">Trusted Issuer</Link>
+                    </li>
                 </ul>
                 <div className="navbar-actions">
                     <select

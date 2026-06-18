@@ -4,6 +4,7 @@ import './App.css';
 import Navbar from './components/Navbar';
 import Prove from './components/Prove';
 import Verify from './components/Verify';
+import SignedDemo from './components/SignedDemo';
 
 function App() {
   const [theme, setTheme] = useState(() => {
@@ -35,6 +36,7 @@ function App() {
           <Routes>
             <Route path="/" element={<Prove protocol={protocol} />} />
             <Route path="/verify" element={<Verify protocol={protocol} />} />
+            <Route path="/signed" element={<SignedDemo />} />
           </Routes>
         </main>
       </div>

@@ -7,6 +7,16 @@ builder.Services.AddSingleton<ProverService>();
 builder.Services.AddSingleton<VerifierService>();
 builder.Services.AddSingleton<Medical_ZKP.Services.Optimised.ProverService>();
 builder.Services.AddSingleton<Medical_ZKP.Services.Optimised.VerifierService>();
+builder.Services.AddSingleton<AuthorityRegistry>();
+builder.Services.AddSingleton<IssuerService>(sp =>
+{
+    var cfg = sp.GetRequiredService<IConfiguration>();
+    return new IssuerService(
+        sp.GetRequiredService<Medical_ZKP.Services.Optimised.ProverService>(),
+        sp.GetRequiredService<AuthorityRegistry>(),
+        cfg["Issuer:Id"],
+        cfg["Issuer:Seed"]);
+});
 builder.Services.AddSingleton<PdfParserService>();
 builder.Services.AddSingleton<PdfSignatureVerifier>();
 builder.Services.AddSingleton<FhirParserService>();
@@ -43,6 +53,21 @@ builder.Services.AddSwaggerGen(c =>
 });
 
 var app = builder.Build();
+
+{
+    var registry = app.Services.GetRequiredService<AuthorityRegistry>();
+    foreach (var entry in app.Configuration.GetSection("TrustedAuthorities").GetChildren())
+    {
+        var id = entry["AuthorityId"];
+        var key = entry["PublicKeyB64"];
+        if (!string.IsNullOrWhiteSpace(id) && !string.IsNullOrWhiteSpace(key))
+        {
+            try { registry.Trust(id, key); }
+            catch {  }
+        }
+    }
+    _ = app.Services.GetRequiredService<IssuerService>();
+}
 
 app.UseSwagger();
 app.UseSwaggerUI(c =>
